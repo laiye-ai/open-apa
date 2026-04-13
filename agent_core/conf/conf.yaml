@@ -1,0 +1,21 @@
+# Model Configuration (Used for action planning, reflection, code-agent, etc.)
+model:
+  engine_type: "openai"  # Engine type, e.g., "openai, anthropic"
+  model: "gemini"        # Model name to be used
+  base_url: "https://model-platform.com/v1"  # API base URL
+  api_key: "apikey"      # API key
+  temperature: 1.0       # Sampling temperature to control randomness
+
+# Grounding (coordinate alignment) Configuration
+grounding:
+  engine_type: "openai"
+  model: "doubao-seed-1-8-251228"
+  base_url: "https://ark.cn-beijing.volces.com/api/v3"
+  api_key: "apikey"
+  grounding_width: 1000  # Width of the grounding coordinate system
+  grounding_height: 1000 # Height of the grounding coordinate system
+
+# Screenshot Configuration
+screenshot:
+  # width: 1920  # Screenshot width
+  # height: 1080 # Screenshot height

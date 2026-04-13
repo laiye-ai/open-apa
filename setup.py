@@ -6,10 +6,13 @@ def parse_requirements(filename):
         return [line.strip() for line in f.readlines() if line.strip() and not line.startswith('#')]
 
 setup(
-    name='klick-it',
+    name='open-apa',
     version='0.1.0',
-    description='A powerful, cross-platform computer-use AI agent system.',
-    author='laiye-nlp-repos',
+    description='Open Agentic Process Automation (Open APA): A practical and extensible framework for building computer use agents.',
+    long_description=open('README.md', encoding='utf-8').read(),
+    long_description_content_type='text/markdown',
+    author='laiye-ai',
+    url='https://github.com/laiye-ai/open-apa',
     packages=find_packages(include=['agent_core', 'agent_core.*']),
     install_requires=parse_requirements('requirements.txt'),
     python_requires='>=3.8',
