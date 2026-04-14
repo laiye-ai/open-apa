@@ -27,20 +27,20 @@ class KlickExecutor:
 
         # Code-agent
         self.code_agent = CodeAgent(code_engine_params)
-        self.last_code_agent_result: Optional[str] = None  # 用于记录 CodeAgent 的运行结果
-        self.last_code_agent_full_result: Optional[dict] = None  # 用于记录 CodeAgent 的完整运行结果
+        self.last_code_agent_result: Optional[str] = None  # Used to record the execution results of CodeAgent
+        self.last_code_agent_full_result: Optional[dict] = None  # Used to record the full execution results of CodeAgent
 
         # grounding
         screen_width = grounding_engine_params.get("screen_width", 1920)
         screen_height = grounding_engine_params.get("screen_height", 1080)
         self.grounding_agent = GroundingAgent(self.runtime_info, grounding_engine_params, screen_width=screen_width, screen_height=screen_height)
 
-        # 模拟运行标志
-        # 当为True时，不进行实际的大模型调用等操作，节省时间和token成本
-        # 通常用于模拟运行来检查动作是否合法
+        # Dry run flag
+        # When True, skip actual LLM calls and other operations to save time and token costs
+        # Usually used for simulation to check if actions are valid
         self.dry_run = False
 
-        # 用于记录重要信息
+        # Used to record important information
         self.information_notes = []
         
         self.platform = "linux"
@@ -127,11 +127,11 @@ class KlickExecutor:
     def get_saved_knowledge(self) -> str:
         return ','.join(self.information_notes)
 
-    # 检查是否有子代理正在运行
-    # 如果有，则返回True，表示需要拦截
-    # 如果没有，则返回False，表示不需要拦截
+    # Check if any sub-agent is currently running
+    # If so, return True to indicate interception is needed
+    # If not, return False to indicate no interception is needed
     def get_last_code_agent_result(self) -> Optional[str]:
-        """获取并将记录的 CodeAgent 运行结果清理掉。"""
+        """Retrieve and clear the recorded CodeAgent execution result."""
         res = self.last_code_agent_result
         self.last_code_agent_result = None
         return res
@@ -210,7 +210,7 @@ class KlickExecutor:
 
         pycode = ""
         if self.platform == "linux" and use_clipboard:
-            # 1. 检查并安装系统依赖 (xclip / xsel)
+            # 1. Check and install system dependencies (xclip / xsel)
             pycode += "import subprocess; import shutil; \n"
             pycode += (
                 "if not shutil.which('xclip') and not shutil.which('xsel'):\n"
@@ -223,7 +223,7 @@ class KlickExecutor:
 
         pycode += "import pyautogui; \n"
 
-        # 2. 检查并安装 Python 依赖
+        # 2. Check and install Python dependencies
         if use_clipboard:
             pycode += (
                 "try:\n"
@@ -234,25 +234,25 @@ class KlickExecutor:
                 "    import pyperclip\n\n"
             )
 
-        # # 尝试切换为英文输入法或将其关闭 (通过注入特定平台的 Python 代码)
+        # # Try to switch to English input method or turn it off (via platform-specific Python code)
         # if self.platform == "windows":
         #     pycode += (
         #         "try:\n"
         #         "    import ctypes, time\n"
         #         "    hwnd = ctypes.windll.user32.GetForegroundWindow()\n"
-        #         "    # 1. 强制关闭当前获得焦点窗口的中文输入法状态 (通常更稳妥)\n"
+        #         "    # 1. Force close the Chinese input method state of the currently focused window (usually more reliable)\n"
         #         "    imm_wnd = ctypes.windll.imm32.ImmGetDefaultIMEWnd(hwnd)\n"
         #         "    if imm_wnd:\n"
         #         "        ctypes.windll.user32.SendMessageW(imm_wnd, 0x0283, 6, 0)\n"
-        #         "    # 2. 备用手段: 使用 WM_INPUTLANGCHANGEREQUEST 异步切换为美式键盘 (0x0409)\n"
+        #         "    # 2. Alternative: Use WM_INPUTLANGCHANGEREQUEST to asynchronously switch to US keyboard (0x0409)\n"
         #         "    ctypes.windll.user32.PostMessageA(hwnd, 0x0050, 0, 0x04090409)\n"
-        #         "    # 必须有一点时间让操作系统去处理 Message Queue，否则接着直接用 pyautogui write 还是会漏字/中文干扰\n"
+        #         "    # Must allow some time for the OS to process the message queue, otherwise subsequent pyautogui write may drop characters or be interfered by Chinese input\n"
         #         "    time.sleep(0.1)\n"
         #         "except Exception:\n"
         #         "    pass\n"
         #     )
         # elif self.platform == "linux":
-        #     # Ubuntu/Linux: 尝试通过 subprocess 调用 ibus 或 fcitx 强制切英文
+        #     # Ubuntu/Linux: Try to force English switch via subprocess calls to ibus or fcitx
         #     pycode += (
         #         "try:\n"
         #         "    import subprocess\n"
@@ -263,8 +263,8 @@ class KlickExecutor:
         #         "    pass\n"
         #     )
         # elif self.platform == "macos":
-        #     # macOS: 缺乏原生轻量的切换命令行，按 esc 尝试打断可能存在的输入法联想状态
-        #     # (注: macOS 最佳体验建议完全用 pyperclip 处理含有中英混合等内容的输入)
+        #     # macOS: Lacks native lightweight CLI for switching; try pressing 'esc' to break potential input method prediction states
+        #     # (Note: For macOS, using pyperclip for mixed content input is best practice)
         #     pycode += (
         #         "try:\n"
         #         "    pyautogui.press('esc')\n"
@@ -277,7 +277,7 @@ class KlickExecutor:
             pycode += f"pyautogui.click(x={x}, y={y}); "
             pycode += "import time; time.sleep(0.5); "
 
-        # 修复跨平台快捷键差异，macOS 应该使用 command，其余使用 ctrl
+        # Handle cross-platform hotkey differences: macOS uses 'command', others use 'ctrl'
         modifier = 'command' if self.platform == "macos" else 'ctrl'
         
         if overwrite:
@@ -285,14 +285,14 @@ class KlickExecutor:
             pycode += f"pyautogui.press('backspace'); "
         
         if use_clipboard:
-            # 为了杜绝输入法拦截/吞字的现象，无论是否为英文字符，全部使用剪贴板粘贴策略
-            # 实测绝大部分 OS 环境和应用更信任粘贴事件而非虚拟击键
+            # To prevent input method interception or dropped characters, use the clipboard paste strategy for all characters
+            # Most OS environments and applications are more reliable with paste events than virtual keystrokes
             pycode += f"pyperclip.copy({repr(text)}); "
-            pycode += f"import time; time.sleep(0.5); " # 给剪贴板一点响应时间
+            pycode += f"import time; time.sleep(0.5); " # Allow some response time for the clipboard
             pycode += f"pyautogui.hotkey('{modifier}', 'v'); "
         else:
             pycode += f"pyautogui.write({repr(text)}, interval=0.1); "
-        pycode += f"import time; time.sleep(1); " # 给剪贴板一点响应时间
+        pycode += f"import time; time.sleep(1); " # Allow some response time for the clipboard
         
         if enter:
             pycode += f"pyautogui.press('enter'); "
@@ -393,7 +393,7 @@ class KlickExecutor:
         """
 
         pycode = "import pyautogui; import time; "
-        # 根据不同的操作系统生成不同的代码
+        # Generate different code based on the operating system
         if self.platform == "linux" or self.platform == "windows":
             pycode += "pyautogui.hotkey('win'); time.sleep(1); "
         elif self.platform == "macos":
@@ -448,7 +448,7 @@ class KlickExecutor:
         """
         if not self.dry_run:
             self.information_notes.extend(text)
-        # [TODO] 需要更加细化
+        # [TODO] Needs to be more detailed
         return ExecuteType.UI, """WAIT"""
     
     @agent_action
@@ -497,15 +497,15 @@ class KlickExecutor:
         else:
             logger.info(f"KlickExecutor: call code-agent, excute subtask: {task}")
         
-        # 初始化并运行 code-agent，等待其完成整个循环
+        # Initialize and run code-agent, wait for it to complete the full loop
         self.code_agent.initialize(task_instruction=task, screenshot_path=self.screenshot_path, runtime_info=self.runtime_info)
         code_agent_result = self.code_agent.run_codeagent(self.runtime_info)
         
-        # 记录运行结果 (单独记录，后续供 agent 使用)
+        # Record execution results (recorded separately for later use by the agent)
         self.last_code_agent_result = code_agent_result.get('sub_agent_message')
         self.last_code_agent_full_result = code_agent_result
 
-        # 返回 UI 类型和简单的 sleep 代码，因为实际的操作已经在 run_codeagent 内部通过 runtime 执行完了
+        # Return UI type and simple sleep code, as the actual operations were already executed via runtime within run_codeagent
         return ExecuteType.UI, "import time; time.sleep(1)"
 
     @agent_action
@@ -562,7 +562,7 @@ class KlickExecutor:
     
     @agent_action
     def get_color_hex(self, color_description: str, target_app: str = None):
-        """Translate a natural language color description (e.g., "dark red", "深红") into its hexadecimal color code.
+        """Translate a natural language color description (e.g., "dark red", "deep red") into its hexadecimal color code.
         
         Args:
             color_description: str, a description of the color to be translated.

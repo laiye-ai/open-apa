@@ -80,7 +80,7 @@ class CodeAgent:
     
     def _process_bash2pycode(self, bash_code: str):
         lines = [line.strip() for line in bash_code.split('\n') if line.strip() and not line.strip().startswith('#')]
-        # 将所有命令拼接成一个，用 && 分隔，确保顺序执行且遇错即止
+        # Concat all commands into one, separated by &&, to ensure sequential execution and stop on error.
         combined_cmd = " && ".join(lines)
             
         # Construct the pyautogui code
@@ -129,7 +129,7 @@ class CodeAgent:
                 text_content=prev_execution_result if prev_execution_result else "No previous execution result",
             )
             
-        # 调用llm生成代码
+        # Call LMM to generate code
         response, thinking, usage = self.lmm_session.call_lmm(runtime_info=runtime_info, temperature=1.0, use_thinking=True)
         self.lmm_session.add_message(
             role="assistant",
@@ -144,18 +144,18 @@ class CodeAgent:
             }
         )
 
-        # 从response里提取thoughts内容
+        # Extract thoughts from response
         response_text, thoughts_in_response = LMMEngine.split_thinking_response(response)
         if thoughts_in_response:
             thinking = thoughts_in_response
 
-        # 从结果中解析代码
+        # Parse code from results
         code_type, code = self._parse_code_from_response(response_text)
         logger.info("CodeAgent parse_code: Code type: %s", code_type)
         
-        # 根据code_type进行处理 (保留现有转换逻辑)
+        # Process based on code_type (retain existing conversion logic)
         if code_type == "bash":
-            # osworld处理bash有问题，先转出pyautogui代码执行
+            # OSWorld has issues with bash, convert to pyautogui code for execution first.
             code = self._process_bash2pycode(code)
         
         return {
@@ -192,7 +192,7 @@ class CodeAgent:
             code_type = last_step_result["code_type"]
             code = last_step_result["code"]
             
-            # 记录步数
+            # Record step count
             self.step_counter += 1
             
             # 2. Check for completion or failure signals from LLM
@@ -239,7 +239,7 @@ class CodeAgent:
         summary_thinking, summary_response, summary_usage = self._generate_codeagent_summary(runtime_info)
         logger.info("CodeAgent: Summary: %s", summary_response)
         
-        # 整理运行结果，作为最终输出的一部分
+        # Organize execution results as part of the final output
         sub_agent_message = '\nCODE AGENT RESULT:\n'
         sub_agent_message += f"Task/Subtask Instruction: {self.task_instruction}\n"
         sub_agent_message += f"Steps Completed: {self.step_counter}, Max Steps: {self.budget}\n"
@@ -274,7 +274,7 @@ class CodeAgent:
             logger.info("=" * 10)
             logger.info("CodeAgent: Step %d/%d", self.step_counter + 1, self.budget)
 
-            # 根据步数设置初始message或历史message
+            # Set initial or history messages based on step count
             if self.step_counter == 0:
                 logger.info("CodeAgent: Initializing with task instruction: %s", self.task_instruction)
             else:
@@ -284,7 +284,7 @@ class CodeAgent:
                     text_content=prev_execution_result if prev_execution_result else "No previous execution result",
                 )
 
-            # 调用llm生成代码
+            # Call LMM to generate code
             response, thinking, usage = self.lmm_session.call_lmm(runtime_info=runtime_info, temperature=1.0, use_thinking=True)
             self.lmm_session.add_message(
                 role="assistant",
@@ -299,7 +299,7 @@ class CodeAgent:
                 }
             )
 
-            # 从response里提取thoughts内容
+            # Extract thoughts from response
             response, thoughts_in_response = LMMEngine.split_thinking_response(response)
             if thoughts_in_response:
                 thinking = thoughts_in_response
@@ -308,15 +308,15 @@ class CodeAgent:
             # logger.debug("CodeAgent generate_code: Response: %s", response)
             # logger.debug("CodeAgent generate_code: Usage: %s", usage)
 
-            # 从结果中解析代码
+            # Parse code from results
             code_type, code = self._parse_code_from_response(response)
             logger.info("CodeAgent parse_code: Code type: %s", code_type)
             logger.info("CodeAgent parse_code: Code: %s", code)
 
-            # 记录步数
+            # Record step count
             self.step_counter += 1
 
-            # 根据code_type进行处理
+            # Process based on code_type
             is_finished = False
             if code_type == "DONE":
                 self.agent_status = CodeAgentStatus.DONE
@@ -332,7 +332,7 @@ class CodeAgent:
                 is_finished = True
             elif code_type == "bash":
                 self.agent_status = CodeAgentStatus.RET_BASH
-                # osworld处理bash有问题，先转出pyautogui代码执行
+                # OSWorld has issues with bash, convert to pyautogui code for execution first.
                 code = self._process_bash2pycode(code)
                 logger.info("CodeAgent: RET_BASH")
             elif code_type == "python":
@@ -372,7 +372,7 @@ class CodeAgent:
     def _generate_codeagent_summary(self, runtime_info: RuntimeInfo):
         self.summary_lmm_session.reset()
 
-        # 拼接运行的历史
+        # Concatenate execution history
         summary_text = f"Task: {self.task_instruction}\n\nExecution Steps:\n"
         for step in self.code_excute_history:
             summary_text += f"Step {step['step']}:\n"

@@ -16,9 +16,5 @@ setup(
     packages=find_packages(include=['agent_core', 'agent_core.*']),
     install_requires=parse_requirements('requirements.txt'),
     python_requires='>=3.8',
-    # 如果有静态资源或配置文件需要打包，启用打包数据
-    package_data={
-        'agent_core': ['conf/*.yaml'],
-    },
-    include_package_data=True,
+
 )

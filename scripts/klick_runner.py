@@ -7,7 +7,7 @@ import logging
 import os
 import textwrap
 
-# 将项目根目录添加到系统路径中，以便能直接执行当前文件而不会报 ModuleNotFoundError
+# Add project root to sys.path to allow direct execution of this file without ModuleNotFoundError
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if project_root not in sys.path:
     sys.path.insert(0, project_root)
@@ -18,9 +18,9 @@ from agent_core.agents.klick_agent import KlickAgent
 from agent_core.observer.runtime import RuntimeInfo
 from agent_core.agents.klick_executor import ExecuteType
 
-def load_model_config(config_path: str = "agent_core/conf/conf.yaml") -> Dict[str, Any]:
+def load_model_config(config_path: str = "conf/conf.yaml") -> Dict[str, Any]:
     """
-    通过 YAML 配置加载 LMM 相关的基础配置参数
+    Load basic LMM configuration parameters via YAML configuration
     """
     with open(config_path, "r", encoding="utf-8") as f:
         config_data = yaml.safe_load(f) or {}
@@ -35,30 +35,30 @@ def run_klick_agent_task(
     task_instruction: str, 
     runtime_info: RuntimeInfo,
     output_dir: str,
-    config_path: str = "agent_core/conf/conf.yaml",
+    config_path: str = "conf/conf.yaml",
     max_steps: int = 30
 ) -> List[Dict[str, Any]]:
     """
-    KlickAgent 的完整运行控制流封装
+    Full execution control flow encapsulation for KlickAgent
     
     Args:
-        task_instruction (str): 要完成的具体任务描述
-        runtime_info (RuntimeInfo): 当前的系统运行环境信息
-        output_dir (str): 运行日志和截图保存的目录路径
-        config_path (str): 配置文件路径，默认 agent_core/conf/conf.yaml
-        max_steps (int): 防止死循环的最大迭代轮数
+        task_instruction (str): Specific description of the task to be completed
+        runtime_info (RuntimeInfo): Current system runtime environment information
+        output_dir (str): Directory path for saving run logs and screenshots
+        config_path (str): Path to configuration file, default is agent_core/conf/conf.yaml
+        max_steps (int): Maximum number of iterations to prevent infinite loops
         
     Returns:
-        工作历史记录 (List[Dict])
+        Work history record (List[Dict])
     """
     from mss import mss
     from PIL import Image
 
-    # 确保输出目录存在
+    # Ensure output directory exists
     os.makedirs(output_dir, exist_ok=True)
     
-    # 初始化 Logger 专门负责日志产出到文件和控制台
-    # 同时配置根日志以捕获所有子模块的输出
+    # Initialize Logger for file and console output
+    # Configure root logger to capture output from all submodules
     file_formatter = logging.Formatter('%(asctime)s - [FILE] - %(name)s - %(levelname)s - [%(filename)s:%(lineno)d] - %(message)s')
     console_formatter = logging.Formatter('%(asctime)s - [SCREEN] - %(name)s - %(levelname)s - %(message)s')
     
@@ -74,7 +74,7 @@ def run_klick_agent_task(
     root_logger = logging.getLogger()
     root_logger.setLevel(logging.INFO)
     
-    # 避免重复载入 Handler
+    # Avoid redundant Handlers
     if not root_logger.handlers:
         root_logger.addHandler(console_handler)
         root_logger.addHandler(file_handler)
@@ -82,39 +82,39 @@ def run_klick_agent_task(
     logger = logging.getLogger("klick_runner")
     logger.setLevel(logging.DEBUG)
     
-    # 屏蔽第三方库的低级别日志
+    # Suppress low-level logs from third-party libraries
     logging.getLogger("httpcore").setLevel(logging.WARNING)
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("anthropic").setLevel(logging.WARNING)
     logging.getLogger("PIL").setLevel(logging.WARNING)
     
-    # 加载模型配置
+    # Load model configuration
     model_config = load_model_config(config_path)
 
-    # 获取屏幕尺寸，如果为空则获取设备第一块屏幕的原生分辨率
+    # Get screen size; if null, get native resolution of the first screen
     screenshot_config = model_config.get('screenshot_config', {})
     screen_width = screenshot_config.get('width')
     screen_height = screenshot_config.get('height')
     
     if screen_width is None or screen_height is None:
         with mss() as sct:
-            monitor_1_size = sct.monitors[1]  # 获取第一个屏幕的信息
+            monitor_1_size = sct.monitors[1]  # Get information for the first screen
             screen_width = screen_width or monitor_1_size['width']
             screen_height = screen_height or monitor_1_size['height']
     logger.info(f"Screen size: {screen_width}x{screen_height}")
 
-    # 整理 KlickAgent 需要的两组模型配置
+    # Organize the two sets of model configurations needed by KlickAgent
     main_lmm_engine_config = model_config.get('main_lmm_engine_config', {})
     grounding_config = model_config.get('grounding_lmm_engine_config', {})
-    # 将实际得到的原始屏幕长宽写进 engine_config 里，稍后 KlickAgent 传给 KlickExecutor，最终用来初始化 GroundingAgent
+    # Write actual screen dimensions into engine_config, which KlickAgent will later pass to KlickExecutor for GroundingAgent initialization
     grounding_config['screen_width'] = screen_width
     grounding_config['screen_height'] = screen_height
     
-    # 解析当前物理电脑的操作系统平台 (windows/linux/darwin)
+    # Resolve the operating system platform of the current machine (windows/linux/darwin)
     import platform as sys_platform
     current_os = sys_platform.system().lower()
     
-    # 实例化 Agent 并注入模型配置，以及系统运行环境和平台类型
+    # Instantiate Agent and inject model configs, runtime info, and platform type
     agent = KlickAgent(
         main_lmm_engine_config=main_lmm_engine_config,
         grounding_lmm_engine_config=grounding_config,
@@ -122,7 +122,7 @@ def run_klick_agent_task(
         platform=current_os
     )
     
-    # 获取初始观察（执行 step 0 的截图，仅截取屏幕 1）
+    # Capture initial observation (screenshot for step 0, screen 1 only)
     initial_screenshot_path = os.path.join(output_dir, "step_0.png")
     with mss() as sct:
         monitor_1 = sct.monitors[1]
@@ -134,7 +134,7 @@ def run_klick_agent_task(
         'screenshot_path': initial_screenshot_path
     }
     
-    # 初始化代理
+    # Initialize agent
     logger.info(f"[*] Initializing KlickAgent for task: {task_instruction}")
     agent.initialize_agent(
         task_instruction=task_instruction,
@@ -143,13 +143,13 @@ def run_klick_agent_task(
     
     
     step = 0
-    # 主循环，不断调用 generate_next_action 直到判定完成
+    # Main loop: call generate_next_action repeatedly until completion
     while step < max_steps:
         logger.info(f"[{'-'*10} Step {step + 1} / {max_steps} {'-'*10}]")
         
             
         try:
-            # 获取下一个动作
+            # Get the next action
             action_type, action_code, action_info = agent.generate_next_action(obs)
         except Exception as e:
             logger.error(f"[!] Error generating action: {e}")
@@ -158,7 +158,7 @@ def run_klick_agent_task(
             
         logger.info(f"[*] Action Type: {action_type}")
         
-        # 处理 UI 类型操作：直接执行 pyautogui 等生成的代码以推进物理系统UI变化
+        # Handle UI-type operations: execute generated pyautogui code to advance physical system UI
         if action_type == ExecuteType.UI:
             logger.info("[*] Executing UI interaction code...")
             try:
@@ -167,7 +167,7 @@ def run_klick_agent_task(
                 logger.error(f"[!] Failed to execute UI action: {e}")
                 traceback.print_exc()
                 
-        # 处理 ACTION 级别系统操作
+        # Handle ACTION-level system operations
         elif action_type == ExecuteType.ACTION:
             safe_code = str(action_code).strip().upper()
             if "DONE" in safe_code:
@@ -179,10 +179,10 @@ def run_klick_agent_task(
             else:
                 logger.warning(f"[?] Unknown ACTION code: {action_code}")
         
-        # 保证物理系统的 UI 和操作有反应时间
+        # Ensure response time for physical system UI and operations
         time.sleep(5)  
         
-        # 触发当前 step 的截图去更新此时页面的截图（仅截取屏幕 1）
+        # Take screenshot for the current step to update the page view (screen 1 only)
         screenshot_path = os.path.join(output_dir, f"step_{step + 1}.png")
         with mss() as sct:
             monitor_1 = sct.monitors[1]
@@ -212,12 +212,12 @@ def run_klick_agent_task(
     return agent.work_history
 
 if __name__ == "__main__":
-    # 简单测试入口
+    # Simple test entry point
     from agent_core.observer.runtime import RuntimeInfo
 
     task_list = [
         {
-            'task': "打开记事本，输入'Hello Klick Agent', 然后保存到桌面，文件名为 test.txt",
+            'task': "Open Notepad, type 'Hello Klick Agent', and save it to the desktop as 'test.txt'",
             'output_dir': os.path.join(os.getcwd(), "test_outputs/task-01/"),
             'max_steps': 20,
             'prepare_code': [
@@ -265,7 +265,7 @@ if __name__ == "__main__":
 
     test_idx = 0
     
-    # 假设有个测试任务和运行环境
+    # Assume a test task and runtime environment
     test_task = task_list[test_idx]['task']
     test_output_dir = task_list[test_idx]['output_dir']
     test_max_steps = task_list[test_idx].get('max_steps', 10)
@@ -276,14 +276,14 @@ if __name__ == "__main__":
             exec(code, globals(), {})
             time.sleep(2)
 
-    # 如果log目录已经存在则删掉
+    # Delete the log directory if it already exists
     if os.path.exists(test_output_dir):
         import shutil
         shutil.rmtree(test_output_dir)
     
     test_runtime = RuntimeInfo(log_dir=test_output_dir)
     
-    # 也可以手动指定绝对路径下的 config_path，默认会找 agent_core/conf/conf.yaml
+    # Alternatively, specify an absolute config_path; defaults to agent_core/conf/conf.yaml
     history = run_klick_agent_task(
         task_instruction=test_task,
         runtime_info=test_runtime,
@@ -291,4 +291,4 @@ if __name__ == "__main__":
         max_steps=test_max_steps
     )
     
-    print("\n[+] 任务执行完毕，总运行步骤：", len(history))
+    print("\n[+] Task execution completed. Total steps:", len(history))

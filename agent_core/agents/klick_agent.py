@@ -52,7 +52,7 @@ class KlickAgent:
 
         plan, plan_thoughts, plan_usage = self.task_plan_lmm.call_lmm(self.runtime_info, use_thinking=self.use_thinking)
 
-        # 提取执行计划
+        # Extract execution plan
         if "(Execution Plan)" in plan:
             plan = plan[plan.find("(Execution Plan)"):]
         plan = plan.strip()
@@ -140,7 +140,7 @@ class KlickAgent:
                 )
             )
 
-            # 将错误信息以“- feedback\n”的方式进行拼接
+            # Concatenate error messages in the format '- feedback\n'
             feedback_msg = ""
             for err_msg in err_msgs:
                 feedback_msg += f"- feedback\n{err_msg}\n"
@@ -160,14 +160,14 @@ class KlickAgent:
     def initialize_agent(self, task_instruction: str, obs: Dict):
         self.task_instruction = task_instruction
 
-        # 对任务进行规划
+        # Plan the task
         plan_system_prompt = SYSTEM_PROMPTS.PLANNING_ON_TRAJECTORY
         plan_system_prompt = plan_system_prompt.replace('CURRENT_OS', self.platform)
 
         self.task_plan_lmm = LMMSession(name='TaskPlan', engine_params=self.main_lmm_engine_config, system_prompt=plan_system_prompt)
         self.plan, plan_thoughts = self._generate_task_plan(obs)
 
-        # 初始化执行者
+        # Initialize executor
         self.executor = KlickExecutor(
             task=self.task_instruction,
             code_engine_params=self.main_lmm_engine_config,
@@ -176,7 +176,7 @@ class KlickAgent:
         )
         self.executor.set_platform(self.platform)
 
-        # 初始化动作生成lmm
+        # Initialize action generation LMM
         generate_action_system_prompt = SYSTEM_PROMPTS.construct_simple_worker_procedural_memory(
             type(self.executor), skipped_actions=[]
         )
@@ -186,7 +186,7 @@ class KlickAgent:
 
         self.generate_action_lmm = LMMSession(name='GenerateAction', engine_params=self.main_lmm_engine_config, system_prompt=generate_action_system_prompt, num_images=2, num_thoughts=2)
 
-        # 初始化反思lmm
+        # Initialize reflection LMM
         reflection_system_prompt = SYSTEM_PROMPTS.REFLECTION_ON_TRAJECTORY + textwrap.dedent(
             f"""\n
             Task Description: {self.task_instruction}
@@ -199,45 +199,45 @@ class KlickAgent:
         self.step_counter = 0
 
     def generate_next_action(self, obs: Dict) -> Tuple[ExecuteType, str, Dict]:
-        # 设置执行者的截图路径
+        # Set screenshot path for the executor
         self.executor.set_screenshot_path(obs['screenshot_path'])
 
-        # 反思之前的运行内容
+        # Reflect on previous execution content
         reflection, reflection_thoughts = self._generate_reflection(obs)
 
-        # 准备本轮生成动作的用户消息
+        # Prepare user message for action generation this round
         user_message = None
         if self.step_counter == 0:
             user_message = 'The initial screen is provided. No action has been taken yet.'
         else:
             user_message = f"REFLECTION: You may use this reflection on the previous action and overall trajectory:\n{reflection}\n"
         
-        # 将保存的需要关注的信息添加到消息中
+        # Add saved information of interest to the message
         saved_knowledge = self.executor.get_saved_knowledge()
         if saved_knowledge:
             logger.info(f"Step {self.step_counter}: Get Saved knowledge: {saved_knowledge}")
             user_message += f"\nCurrent Text Buffer = [{saved_knowledge}]\n"
             self.runtime_info.important_information_notes = saved_knowledge
         
-        # 整理code-agent的结果
+        # Organize code-agent results
         sub_agent_message = self.executor.get_last_code_agent_result()
         if sub_agent_message:
             user_message += sub_agent_message
 
-        # 准备结果检查器
+        # Prepare result checkers
         lmm_result_checkers = [
             SINGLE_ACTION_CHECKER,
             partial(ACTION_CODE_CHECKER, self.executor),
         ]
 
-        # 添加用户消息，生成下一个动作
+        # Add user message and generate the next action
         self.generate_action_lmm.add_message(
             role='user',
             image_content=obs['screenshot_path'],
             text_content=user_message
         )
 
-        # 调用大模型生成下一个动作，并且对结果进行检查
+        # Call the LMM to generate the next action and check the results
         action, lmm_response, lmm_thoughts = self._generate_action(lmm_result_checkers)
 
         self.generate_action_lmm.add_message(
@@ -250,12 +250,12 @@ class KlickAgent:
         logger.info(f"Step {self.step_counter}: Generated action thoughts: {lmm_thoughts}")
         logger.debug(f"Step {self.step_counter}: Generated action response: {lmm_response}")
         
-        # 将action展开成真正的代码
+        # Expand action into executable code
         action_type, action_code = create_pyautogui_code(self.executor, action)
         logger.info(f"Step {self.step_counter}: Generated action type: {action_type}")
         logger.info(f"Step {self.step_counter}: Generated action code: {action_code}")
 
-        # 记录运行记录
+        # Log execution record
         self.work_history.append({
             'reflection': {
                 'reflection': reflection,
@@ -270,7 +270,7 @@ class KlickAgent:
             },
         })
 
-        # 封装结果
+        # Wrap results
         action_info_wrapper = {
             'action_type': action_type,
             'action_code': action_code,

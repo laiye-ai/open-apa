@@ -1,6 +1,6 @@
 from agent_core.common.common_utils import extract_agent_functions, create_pyautogui_code
 
-# 用于检查是否只包含一个agent函数调用
+# Used to check if only one agent function call is included
 single_action_check = (
     lambda code: len(extract_agent_functions(code)) == 1
 )
@@ -12,7 +12,7 @@ SINGLE_ACTION_CHECKER = lambda code: (
     single_action_error_msg,
 )
 
-# 用于检查是否成功创建了pyautogui代码
+# Used to check if pyautogui code was successfully created
 action_code_check = (
     lambda agent, code: create_pyautogui_code(agent, code, dry_run=True)[0] is not None
 )

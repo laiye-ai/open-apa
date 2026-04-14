@@ -45,7 +45,7 @@ class GroundingAgent():
         self.screen_width = screen_width
         self.screen_height = screen_height
 
-    # 通过大模型生成目标元素的中心坐标
+    # Generate the center coordinates of the target element via LMM
     def _generate_coordinate_by_lmm(self, query: str, screenshot_path: str, pre_query_result: str = None) -> List[int]:
         is_first_query = True
 
@@ -76,7 +76,7 @@ class GroundingAgent():
         
         assert False, f"Grounding Response format error: {response}"
 
-    # 大模型返回的坐标通常会被缩放到一个指定的坐标范围（如1000x1000），需要将其缩放到图片实际大小
+    # Coordinates returned by the LMM are usually scaled to a specified range (e.g., 1000x1000); they need to be rescaled to the image's actual size.
     def _rescale_coordinate_to_imagesize(self, coordinate: List[int], img_width: int, img_height: int) -> List[int]:
         if img_width < self.grounding_width and img_height < self.grounding_height:
             return coordinate
@@ -221,7 +221,7 @@ class GroundingAgent():
         logger.info(f"Element coordinate: ({x}, {y}), llm-return: {coordinate}, screen-size: {self.screen_width}x{self.screen_height}, normalized-size: {self.grounding_width}x{self.grounding_height}")
         pre_coordinate_result = f"Previous coordinate: ({x}, {y})"
         
-        # 为了防止坐标不够准确，将图片进行局部裁切后再重新生成一次坐标
+        # To improve coordinate accuracy, recapturing coordinates after cropping a local region of the image
         import os
         from PIL import Image, ImageDraw
         
@@ -234,7 +234,7 @@ class GroundingAgent():
         right = min(width, left + crop_w)
         bottom = min(height, top + crop_h)
         
-        # 在边界允许的情况下，保证裁切尺寸为 400x300
+        # Ensure crop size is 400x300 where boundaries allow
         if right - left < crop_w:
             left = max(0, right - crop_w)
         if bottom - top < crop_h:
@@ -246,7 +246,7 @@ class GroundingAgent():
         crop_path = f"{base}_crop{ext}"
         cropped_img.save(crop_path)
         
-        # 再次获取子图的坐标
+        # Get coordinates from the sub-image again
         try:
             # second_query = f"To improve coordinate accuracy, I have cropped a sub-region from the original image. The cropping boundaries (in pixels) are: Left: {left}, Top: {top}, Right: {right}, Bottom: {bottom}. Please focus your analysis on the sub-region.\nQuery:{element_description}\nOutput only the coordinate of one point on the new image in your response, Return 'None' if it cannot be determined.\n"
             second_query = f"I have cropped the original image centered around the target object. The cropping boundaries (in pixels) are: Left: {left}, Top: {top}, Right: {right}, Bottom: {bottom}. Please determine if the queried target appears near the center of this new image and provide its specific coordinates within this sub-region.\nQuery:{element_description}\nOutput only the coordinate of one point on the new image in your response, Return 'None' if it cannot be determined.\n"
@@ -255,11 +255,11 @@ class GroundingAgent():
             if crop_x > crop_w or crop_y > crop_h:
                 raise Exception(f"Crop coordinate is out of bounds, crop_x: {crop_x}, crop_y: {crop_y}, crop_w: {crop_w}, crop_h: {crop_h}")
 
-            # 最后将子图的坐标映射回主图
+            # Finally, map the sub-image coordinates back to the main image
             final_x = int(left + crop_x)
             final_y = int(top + crop_y)
 
-            # 如果偏移过大，则仍然使用之前的坐标
+            # If the offset is too large, revert to the previous coordinates
             if abs(final_x - x) > 40 or abs(final_y - y) > 40:
                 logger.warning(f"Coordinate offset too large: ({final_x}, {final_y}) vs ({x}, {y}), fall back to original.")
                 final_x, final_y = x, y
@@ -270,18 +270,18 @@ class GroundingAgent():
             final_x = x
             final_y = y
         
-        # 在图上使用这个坐标画个红色的点，半径5px
+        # Draw a red dot with a 5px radius at this coordinate on the image
         draw = ImageDraw.Draw(img)
         r = 5
         draw.ellipse([final_x - r, final_y - r, final_x + r, final_y + r], fill="red")
         
-        # 将打点后的图片按原路径后缀加mark保存
+        # Save the marked image with a '_mark' suffix at the original path
         mark_path = f"{base}_mark{ext}"
         img.save(mark_path)
         
         return [final_x, final_y]
     
-    # 通过大模型获取颜色的编码
+    # Retrieve color code via LMM
     def get_color_hex(self, color_description: str, target_app: str = None):
         self.color_engine.reset()
 
@@ -296,7 +296,7 @@ class GroundingAgent():
         response, thinking, usage = self.color_engine.call_lmm(runtime_info=self.runtime_info)
         logger.info(f"Color Response: {response}, thinking: {thinking}")
 
-        # 从结果中解析代码：#RRGGBB
+        # Parse code from results: #RRGGBB
         color_code = re.search(r"(#[0-9a-fA-F]{6})", response)
         if color_code:
             return color_code.group(1)
