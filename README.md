@@ -189,133 +189,59 @@ OpenAPA was evaluated on the OSWorld benchmark using a subset of 361 tasks (excl
 
 ### OSWorld Integration
 
-OpenAPA integrates with the OSWorld Benchmark. See `benchmark_test/osworld_setup/README.md` for detailed evaluation instructions.
+OpenAPA integrates seamlessly with the [OSWorld benchmark](https://github.com/xlang-ai/OSWorld) to evaluate computer-use agents in a realistic OS environment.
 
----
+#### Reproduction Steps
 
-# OpenAPA (Chinese Version)
-
-## 概述
-
-OpenAPA (Open Agentic Process Automation) 是一个跨平台的Computer-Use Agent。其核心架构在参考 **Agent-S (Large Multimodal Agents for the Browser and Desktop)** 的设计理念基础上，结合多模态大模型（LMM）的感知与推理能力，实现了复杂 GUI 任务的自动化执行。本报告将重点从知识获取、知识共享、提前规划、Session 剪枝以及多 Agent 协同五个维度阐述 OpenAPA 的技术实现。
-
-## 核心特性
-
-- **跨平台支持**: 原生支持 Windows, macOS, 和 Linux 操作系统。
-- **可插拔的模型后端**: 轻松无缝切换 OpenAI, Anthropic, Gemini 等各种大语言模型。
-- **精准的视觉定位 (Grounding)**: 利用专用的 Grounding Agent 进行像素级 UI 交互，无需依赖脆弱的 HTML/DOM 结构。
-- **SOTA 评测表现**: 其核心架构在严苛的 OSWorld 评测基准中取得了顶尖成绩。
-
-## 核心技术实现
-
-- **知识获取与共享 (Knowledge Acquisition and Sharing)**：为了消除大模型的幻觉问题，系统将依赖模型内部知识的行为转化为主动的外部获取。获取到的知识会持久化在全局运行时上下文中，通过提示词注入实现在不同代理以及多步骤间的闭环共享。
-- **提前规划执行计划 (Advance Planning)**：系统引入了层次化规划架构。在任务启动阶段，由专门的规划引擎生成高层级的执行计划，强调“目标导向”而非“动作细节”。在执行过程中，反思机制会根据实时轨迹动态更新计划进度，并根据环境反馈及时修正后续步骤，确保代理在长序列任务中不偏离主轴。
-- **Session 剪枝 (Session Pruning)**：针对长时会话导致的 Token 爆发，会话管理模块实现了自动化的上下文管理。通过“滑动窗口”策略动态保留核心思维轨迹和最近的高分辨率截图；同时，系统内置了基于 Token 预算的强制剪枝逻辑，优先保留系统指令与最新观察，在大幅降低 API 成本的同时，显著提升了推理响应速度和模型的指令遵循能力。
-- **UI-Agent 与 Code-Agent 协调 (Agent Coordination)**：系统构建了清晰的协同作业流水线，强调两者的互补分工。在 Office 办公或复杂 Web 交互等场景中，鉴于单纯代码难以直接驱动复杂 GUI 逻辑，代码代理（Code-Agent）专注于大规模数据的清洗、转换与计算等高性能处理任务；而 UI 交互代理（UI-Agent）则负责高层级的视觉元素定位、复杂工作流编排及交互操作。两者通过“委派-执行-验证”的闭环机制实现协同：代码执行后的结果必须由 UI 代理进行视觉确认。这种“数据归代码，操作归 UI”的分工模式及闭环验证极大增强了复杂任务的鲁棒性。
-
-## 快速开始
-
-### 安装
+**1. Prepare OSWorld Environment**
+First, ensure you have the OSWorld repository cloned and its Docker environment configured according to their official instructions.
 
 ```bash
-git clone https://github.com/laiye-ai/open-apa.git
-cd open-apa
+git clone https://github.com/xlang-ai/OSWorld.git
+cd OSWorld
+# Follow OSWorld's setup instructions for Docker environments
+```
+
+**2. Install OpenAPA**
+```bash
+cd /path/to/open-apa
 pip install -r requirements.txt
 pip install -e .
 ```
 
-### 在本机运行 Agent 测试
-
-要在您的本机环境上单独运行并测试 OpenAPA，您可以使用内置的 `klick_runner.py` 脚本。这是执行独立计算机使用任务的测试入口。
-
-**1. 配置参数**
-在运行任务之前，请在 `conf/conf.yaml` 中配置您的 API 密钥和所需使用的模型：
-
-```yaml
-# 主模型配置（用于推理、规划和生成代码）
-model:
-  engine_type: "openai"      # 引擎类型, 如 openai, anthropic, gemini
-  model: "gemini"            # 模型名称
-  base_url: "https://..."    # API 接口地址
-  api_key: "your_api_key"    # 您的 API Key
-
-# Grounding 模型配置（用于视觉识别与坐标定位）
-grounding:
-  engine_type: "openai"
-  model: "doubao-seed-1-8-251228"
-  base_url: "https://..."
-  api_key: "your_api_key"
+**3. Synchronize Integration Scripts**
+Copy the customized OpenAPA execution scripts into the OSWorld root directory:
+```bash
+cp benchmark_test/osworld_setup/lib_run_single.py /path/to/OSWorld/
+cp benchmark_test/osworld_setup/run.py /path/to/OSWorld/
 ```
 
-**2. 自定义与运行测试任务**
-`klick_runner.py` 脚本底部的 `if __name__ == "__main__":` 代码块中内置了一个 `task_list`。默认情况下，它会执行一个示例任务（如打开记事本打字并保存）。
+**4. Run the Evaluation**
+Navigate to your OSWorld directory and execute the benchmark. Make sure to replace the API keys and endpoints with your own.
 
-要测试您自己的任务，请按照以下步骤操作：
-1. 打开 `scripts/klick_runner.py` 文件。
-2. 找到文件底部的 `task_list` 数组。
-3. 修改或新增一个任务字典，输入您的自然语言指令：
-   ```python
-   {
-       'task': "打开 Chrome 浏览器，搜索今天东京的天气，并截图保存到桌面。",
-       'output_dir': os.path.join(os.getcwd(), "test_outputs/my-custom-task/"),
-       'max_steps': 15  # 设置最大执行步数以防止死循环
-   }
-   ```
-4. 修改 `test_idx` 变量的值，使其指向您新配置的任务索引。
-5. 运行脚本：
-   ```bash
-   python scripts/klick_runner.py
-   ```
-   Agent 的推理日志以及每一步的屏幕截图都会保存在您指定的 `output_dir` 目录中。
-
-## 目录结构
-
-```text
-open-apa/
-├── agent_core/             # 核心多智能体框架
-│   ├── agents/             # 各类代理的实现 (Klick, Code, Grounding)
-│   ├── common/             # 通用工具与校验器
-│   ├── lmms/               # 大语言模型接口封装 (OpenAI, Anthropic, Gemini)
-│   └── observer/           # 运行时上下文与日志记录
-├── benchmark_test/         # 评测基准集成脚本
-│   └── osworld_setup/      # OSWorld 评测运行器
-├── conf/                   # 配置文件
-│   └── conf.yaml           # 模型与运行时配置
-├── scripts/                # 执行入口
-│   └── klick_runner.py     # 运行 OpenAPA 任务的主脚本
-├── tools/                  # 辅助工具与分析器
-│   └── osworld_replay/     # 用于回放 OSWorld 轨迹的工具
-├── setup.py                # 项目安装脚本
-└── requirements.txt        # Python 依赖项
+```bash
+cd /path/to/OSWorld
+python run.py \
+  --provider_name docker \
+  --headless \
+  --num_envs 1 \
+  --max_steps 100 \
+  --domain "all" \
+  --test_all_meta_path evaluation_examples/test_nogdrive.json \
+  --model_provider "gemini" \
+  --model "gemini-3.1-pro-preview" \
+  --model_url "https://your-model-api-endpoint/v1" \
+  --model_api_key "your_gemini_api_key" \
+  --model_temperature 1.0 \
+  --ground_provider "openai" \
+  --ground_model "doubao-seed-1-8-251228" \
+  --ground_url "https://your-grounding-api-endpoint/v3" \
+  --ground_api_key "your_doubao_api_key" \
+  --grounding_width 1000 \
+  --grounding_height 1000 \
+  --sleep_after_execution 3 \
+  --result_dir "result-OpenAPA"
 ```
 
-## OSWorld 评测成绩
+> **Note:** The `--grounding_width` and `--grounding_height` parameters must be set according to the specific resolution requirements of the Grounding model you are using.
 
-OpenAPA 在 OSWorld 评测基准上进行了测试，评测集包含了 361 个任务（不包含 Google Drive 相关任务）。在跨应用的各项复杂任务中，系统均取得了优异的成绩：
-
-**评测所用模型:**
-- **Main Agent & Code Agent:** `gemini-3.1-pro-preview`
-- **Grounding Model:** `doubao-seed-1-8-251228`
-
-**整体表现:**
-- **总得分 (Total score):** 282.8 / 361
-- **平均得分率 (Average score):** 78.34%
-
-**各应用领域得分细则 (Score Breakdown by Domain):**
-
-| 应用领域 (Domain) | 得分 (Score) | 任务总数 (Total Tasks) |
-| :--- | :---: | :---: |
-| Chrome | 32.96 | 46 |
-| GIMP | 22.0 | 26 |
-| LibreOffice Calc | 44.0 | 47 |
-| LibreOffice Impress | 38.96 | 47 |
-| LibreOffice Writer | 17.0 | 23 |
-| Multi Apps | 61.14 | 93 |
-| OS | 20.0 | 24 |
-| Thunderbird | 12.0 | 15 |
-| VLC | 15.75 | 17 |
-| VS Code | 19.0 | 23 |
-
-### OSWorld 评测集成
-
-OpenAPA 可以无缝集成到 OSWorld 评测基准中。有关详细说明，请参阅 `benchmark_test/osworld_setup/README.md`。

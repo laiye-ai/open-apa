@@ -187,4 +187,58 @@ OpenAPA 在 OSWorld 评测基准上进行了测试，评测集包含了 361 个�
 
 ### OSWorld 评测集成
 
-OpenAPA 可以无缝集成到 OSWorld 评测基准中。有关详细说明，请参阅 `benchmark_test/osworld_setup/README.md`。
+OpenAPA 可以无缝集成到 [OSWorld 评测基准](https://github.com/xlang-ai/OSWorld) 中，以在真实的操作系统环境中评估计算机使用智能体。
+
+#### 评测复现步骤
+
+**1. 准备 OSWorld 环境**
+首先，请克隆 OSWorld 仓库并按照其官方指南配置好 Docker 环境。
+
+```bash
+git clone https://github.com/xlang-ai/OSWorld.git
+cd OSWorld
+# 按照 OSWorld 官方文档完成 Docker 镜像等基础配置
+```
+
+**2. 安装 OpenAPA**
+```bash
+cd /path/to/open-apa
+pip install -r requirements.txt
+pip install -e .
+```
+
+**3. 同步集成脚本**
+将 OpenAPA 提供的评测接入脚本复制到 OSWorld 的根目录下：
+```bash
+cp benchmark_test/osworld_setup/lib_run_single.py /path/to/OSWorld/
+cp benchmark_test/osworld_setup/run.py /path/to/OSWorld/
+```
+
+**4. 启动评测**
+进入 OSWorld 目录并执行 `run.py`。请务必将下方命令中的 API Key 和 Endpoint 替换为您实际使用的配置。由于我们的评测不包含 Google Drive 任务，请使用 `test_nogdrive.json` 配置文件。
+
+```bash
+cd /path/to/OSWorld
+python run.py \
+  --provider_name docker \
+  --headless \
+  --num_envs 1 \
+  --max_steps 100 \
+  --domain "all" \
+  --test_all_meta_path evaluation_examples/test_nogdrive.json \
+  --model_provider "gemini" \
+  --model "gemini-3.1-pro-preview" \
+  --model_url "https://your-model-api-endpoint/v1" \
+  --model_api_key "your_gemini_api_key" \
+  --model_temperature 1.0 \
+  --ground_provider "openai" \
+  --ground_model "doubao-seed-1-8-251228" \
+  --ground_url "https://your-grounding-api-endpoint/v3" \
+  --ground_api_key "your_doubao_api_key" \
+  --grounding_width 1000 \
+  --grounding_height 1000 \
+  --sleep_after_execution 3 \
+  --result_dir "result-OpenAPA"
+```
+
+> **注意:** `--grounding_width` 和 `--grounding_height` 参数必须根据您所使用的具体 Grounding 模型的最佳分辨率要求进行设置。
