@@ -13,8 +13,16 @@ setup(
     long_description_content_type='text/markdown',
     author='laiye-ai',
     url='https://github.com/laiye-ai/open-apa',
+    license='MIT',
     packages=find_packages(include=['agent_core', 'agent_core.*']),
     install_requires=parse_requirements('requirements.txt'),
     python_requires='>=3.8',
-
+    classifiers=[
+        'License :: OSI Approved :: MIT License',
+        'Programming Language :: Python :: 3',
+        'Programming Language :: Python :: 3.8',
+        'Programming Language :: Python :: 3.9',
+        'Programming Language :: Python :: 3.10',
+        'Programming Language :: Python :: 3.11',
+    ],
 )
