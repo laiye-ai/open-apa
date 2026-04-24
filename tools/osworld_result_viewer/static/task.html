@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Task Detail - OSWorld Result Viewer</title>
+    <link rel="stylesheet" href="/static/css/styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <div class="task-header" id="top">
+            <div>
+                <h1 id="taskTitle">Task Details</h1>
+                <div class="subtitle" id="taskSubtitle">Loading...</div>
+            </div>
+            <a href="/" class="back-btn">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <line x1="19" y1="12" x2="5" y2="12"></line>
+                    <polyline points="12 19 5 12 12 5"></polyline>
+                </svg>
+                Back to Home
+            </a>
+        </div>
+
+        <div class="detail-layout">
+            <aside class="sidebar-nav">
+                <h3>Steps Navigation</h3>
+                <div id="sidebarLinks">
+                    <!-- Directory links injected here -->
+                </div>
+            </aside>
+            
+            <div class="main-content">
+                <div id="executionPlanContainer" style="margin-bottom: 2rem; display: none;">
+                    <h2 style="margin-bottom: 1rem; color: var(--accent-secondary);">Execution Plan</h2>
+                    <div class="glass-card" style="font-family: monospace; white-space: pre-wrap; font-size: 0.9rem;" id="executionPlanContent"></div>
+                </div>
+                <div id="timelineContainer" class="timeline">
+                    <!-- Steps will be injected here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Image Zoom Modal -->
+    <div id="imageModal" class="image-modal" onclick="closeModal()">
+        <img id="modalImage" src="" alt="Zoomed Image" onclick="event.stopPropagation()">
+    </div>
+
+    <script src="/static/js/task.js"></script>
+</body>
+</html>

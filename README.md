@@ -100,6 +100,9 @@ pip install -e .
 To run and test the OpenAPA agent locally on your machine, you can use the built-in `klick_runner.py` script. This serves as an entry point for standalone tasks.
 
 **1. Configuration**
+
+> **IMPORTANT:** OpenAPA relies heavily on visual observation of the desktop environment. You **MUST** use Large Multimodal Models (LMMs) that support vision (e.g., GPT-4o, Claude 3.5 Sonnet, Gemini 1.5/2.0 Pro) for the Main Agent. Standard text-only models will not work.
+
 Before running tasks, configure your API keys and models in `conf/conf.yaml`:
 
 ```yaml
@@ -243,5 +246,14 @@ python run.py \
   --result_dir "result-OpenAPA"
 ```
 
-> **Note:** The `--grounding_width` and `--grounding_height` parameters must be set according to the specific resolution requirements of the Grounding model you are using.
+> **Note:** The `--grounding_width` and `--grounding_height` arguments must be configured to match the optimal resolution required by the specific grounding model you are utilizing.
 
+**5. View Evaluation Results**
+OpenAPA provides a dedicated web dashboard to analyze the evaluation trajectories, LLM reasoning processes, and token/time consumption.
+
+```bash
+cd /path/to/open-apa
+python tools/osworld_result_viewer/app.py --result-dir /path/to/OSWorld/result-OpenAPA --port 8089
+```
+
+Once the server is running, open your browser and navigate to `http://localhost:8089` to explore the detailed task playback and dashboard.

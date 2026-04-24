@@ -98,6 +98,9 @@ pip install -e .
 要在您的本机环境上单独运行并测试 OpenAPA，您可以使用内置的 `klick_runner.py` 脚本。这是执行独立计算机使用任务的测试入口。
 
 **1. 配置参数**
+
+> **重要提示:** OpenAPA 严重依赖于对桌面环境的视觉观察。您**必须**为主代理配置支持视觉的多模态大模型 (LMMs) (例如: GPT-4o, Claude 3.5 Sonnet, Gemini 1.5/2.0 Pro)。纯文本大模型无法正常工作。
+
 在运行任务之前，请在 `conf/conf.yaml` 中配置您的 API 密钥和所需使用的模型：
 
 ```yaml
@@ -242,3 +245,13 @@ python run.py \
 ```
 
 > **注意:** `--grounding_width` 和 `--grounding_height` 参数必须根据您所使用的具体 Grounding 模型的最佳分辨率要求进行设置。
+
+**5. 查看评测结果**
+OpenAPA 提供了一个专用的结果查看器，用于深入分析评测轨迹、LLM 推理过程以及详细的 Token 和时间消耗。
+
+```bash
+cd /path/to/open-apa
+python tools/osworld_result_viewer/app.py --result-dir /path/to/OSWorld/result-OpenAPA --port 8089
+```
+
+启动服务器后，在浏览器中打开 `http://localhost:8089` 即可访问仪表盘并查看详细的任务执行回放。

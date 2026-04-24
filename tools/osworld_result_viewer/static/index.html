@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OSWorld Result Viewer</title>
+    <link rel="stylesheet" href="/static/css/styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <h1>OSWorld Result Viewer</h1>
+        <p class="subtitle">Analyze and visualize agent evaluation trajectories</p>
+
+        <div class="glass-card" style="margin-bottom: 2rem;">
+            <h3>Evaluation Parameters</h3>
+            <table class="params-table" id="paramsTable">
+                <!-- Params will be injected here -->
+            </table>
+        </div>
+
+        <h2 style="margin-bottom: 1rem;">Overall Statistics</h2>
+        <div class="grid-4" style="margin-bottom: 3rem;">
+            <div class="glass-card stat-item">
+                <div class="stat-label">Total Score</div>
+                <div class="stat-value" id="totalScore">-</div>
+            </div>
+            <div class="glass-card stat-item">
+                <div class="stat-label">Total Tasks</div>
+                <div class="stat-value" id="totalTasks">-</div>
+            </div>
+            <div class="glass-card stat-item">
+                <div class="stat-label">Average Score</div>
+                <div class="stat-value" id="avgScore">-</div>
+            </div>
+            <div class="glass-card stat-item">
+                <div class="stat-label">Avg Execution Steps</div>
+                <div class="stat-value" id="avgSteps">-</div>
+            </div>
+        </div>
+
+        <h2 style="margin-bottom: 1rem;">Category Breakdown</h2>
+        
+        <div class="search-container">
+            <input type="text" id="taskSearch" class="search-input" placeholder="Search by Task ID...">
+        </div>
+
+        <div id="categoriesContainer">
+            <!-- Categories will be injected here -->
+        </div>
+    </div>
+
+    <script src="/static/js/main.js"></script>
+</body>
+</html>
