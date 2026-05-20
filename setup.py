@@ -17,6 +17,11 @@ setup(
     packages=find_packages(include=['agent_core', 'agent_core.*']),
     install_requires=parse_requirements('requirements.txt'),
     python_requires='>=3.8',
+    entry_points={
+        'console_scripts': [
+            'openapa = agent_core.cli.main:main',
+        ],
+    },
     classifiers=[
         'License :: OSI Approved :: MIT License',
         'Programming Language :: Python :: 3',
