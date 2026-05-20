@@ -140,15 +140,143 @@ grounding:
    ```
    Agent 的推理日志以及每一步的屏幕截图都会保存在您指定的 `output_dir` 目录中。
 
+### 使用 `openapa` 命令行工具
+
+完成 `pip install -e .` 之后会注册一个 `openapa` 命令，可以在不改源码的前提下直接跑任务。
+
+**1. 首次配置 — 交互式引导**
+
+```bash
+openapa config init                      # 写入 ~/.openapa/conf.yaml
+```
+
+向导会按字段逐项引导您填写（主模型、Grounding 模型、截图分辨率、运行器默认值），每一项都做格式校验。括号内是默认值，直接回车即接受；`api_key` 通过 `getpass` 隐藏输入。
+
+其他配置子命令：
+
+```bash
+openapa config show                      # 打印当前生效的配置（api_key 脱敏）
+openapa config set model.api_key sk-xxx  # 修改单个字段，原有注释保留
+openapa config unset screenshot.height
+openapa config check                     # 调用主模型 + Grounding 模型做连通性自测
+```
+
+配置文件搜索顺序（先命中先用）：`-c <path>` → `$OPENAPA_CONFIG` 环境变量 → `~/.openapa/conf.yaml`。**CWD 下的 `./conf/conf.yaml` 不会被自动读取**——避免"执行结果取决于 shell 当前目录"这种隐式陷阱；若要使用项目本地配置，请显式 `-c conf/conf.yaml`。
+
+`openapa config set/unset` 与附件抽取功能依赖一些额外的包：
+
+```bash
+pip install -r requirements-cli.txt      # ruamel.yaml, pypdf, python-docx, openpyxl
+```
+
+**2. 运行单个任务**
+
+```bash
+# 直接传入任务文本
+openapa run "打开记事本，输入 Hello"
+
+# 从文本文件读取（支持长任务 / 多行 / 中文）
+openapa run -f tasks/long_task.txt
+
+# 自定义日志目录 + 最大步数
+openapa run "..." -o test_outputs/foo -n 50
+
+# 仅加载配置、不调用 LLM，做本地连通性预检
+openapa run "..." --dry-run
+```
+
+默认输出目录为 `test_outputs/run_<timestamp>/`，包含 `runner.log`、`step_*.png` 截图、`llm_call_log.jsonl`。退出码：`0` = 任务 DONE，`1` = FAIL 或达到最大步数，`2` = 配置/参数错误，`3` = 运行时异常。
+
+**3. 包含附件（PDF/DOCX/XLSX/图片）的任务**
+
+通过 YAML 清单声明附件：
+
+```yaml
+# tasks/with_attachments.yaml
+name: reimbursement
+instruction: |
+  请在公司系统上提交一份报销单。
+  附件为发票 PDF 与对应的支付截图。
+attachments:
+  - path: ./files/invoice_01.pdf            # 文档：CLI 抽取文本并嵌入任务描述
+  - path: ./files/payment_01.jpg            # 图片：作为多模态内容发给 plan 模型
+    label: 支付截图 #1
+  - path: ./files/invoice_02.pdf
+  - path: ./files/payment_02.jpg
+max_steps: 100
+```
+
+```bash
+openapa run -m tasks/with_attachments.yaml
+```
+
+图片以多模态形式送到 plan LMM；PDF / DOCX / XLSX / 纯文本会被抽取为文本，以 `<<<attachment ...>>> ... <<<end attachment>>>` 块嵌入任务指令。
+
+**4. 批量任务**
+
+```yaml
+# tasks/regression.yaml
+tasks:
+  - name: notepad-hello
+    instruction: 打开记事本，输入 'Hello'，另存为 test.txt
+    max_steps: 20
+  - name: image-rearrange
+    instruction: 把桌面上 tilearray.png 垂直切成三段……
+    max_steps: 20
+```
+
+```bash
+openapa batch tasks/regression.yaml -o test_outputs/regression --continue-on-error
+```
+
+每条子任务独立写入 `<output_base>/<name>/` 目录，根目录额外产出 `batch_summary.json`。
+
+**5. 前置准备代码 `prepare_code`**
+
+清单中可声明 Python 片段，Agent 启动前先执行（例如启动应用、粘贴文本）。因为是 `exec()` 任意代码，CLI 要求显式开关：
+
+```yaml
+prepare_code:
+  - inline: |
+      import pyautogui, time
+      pyautogui.hotkey('win'); time.sleep(1)
+      pyautogui.write('notepad'); pyautogui.press('enter')
+  - path: ./prepare/extra_setup.py
+```
+
+```bash
+openapa run -m tasks/with_prepare.yaml --allow-prepare
+```
+
+不加 `--allow-prepare`，运行会以退出码 2 中止并提示原因。
+
+**6. 常用参数速查**
+
+| 参数 | 适用 | 用途 |
+| --- | --- | --- |
+| `-c, --config` | run / batch / config | 覆盖配置文件路径 |
+| `-o, --log-output-dir` | run | 日志/截图输出目录 |
+| `-n, --max-steps` | run | Agent 最大迭代步数 |
+| `-f, --task-file` | run | 从文件读任务文本（`-` 表示 stdin） |
+| `-m, --manifest` | run | 结构化 YAML/JSON 任务清单 |
+| `-p, --prepare` | run | 追加 prepare 代码文件（可重复） |
+| `--allow-prepare` | run / batch | 允许执行清单中的 prepare 代码 |
+| `--keep-output` | run / batch | 不清空已存在的输出目录 |
+| `--dry-run` | run / batch | 加载配置 + 解析附件，不调用 LLM |
+| `--only NAMES` | batch | 仅运行指定的子任务（逗号分隔） |
+| `--continue-on-error` | batch | 子任务失败后继续往下跑 |
+
 ## 目录结构
 
 ```text
 open-apa/
 ├── agent_core/             # 核心多智能体框架
 │   ├── agents/             # 各类代理的实现 (Klick, Code, Grounding)
+│   ├── cli/                # `openapa` 命令行：入口、子命令、任务加载、附件抽取
 │   ├── common/             # 通用工具与校验器
 │   ├── lmms/               # 大语言模型接口封装 (OpenAI, Anthropic, Gemini)
-│   └── observer/           # 运行时上下文与日志记录
+│   ├── observer/           # 运行时上下文与日志记录
+│   └── runner.py           # 库 API：完整封装 run_klick_agent_task
 ├── benchmark_test/         # 评测基准集成脚本
 │   └── osworld_setup/      # OSWorld 评测运行器
 ├── conf/                   # 配置文件
@@ -158,7 +286,8 @@ open-apa/
 ├── tools/                  # 辅助工具与分析器
 │   └── osworld_replay/     # 用于回放 OSWorld 轨迹的工具
 ├── setup.py                # 项目安装脚本
-└── requirements.txt        # Python 依赖项
+├── requirements.txt        # 核心 Python 依赖
+└── requirements-cli.txt    # CLI 可选依赖（附件抽取、ruamel.yaml）
 ```
 
 ## OSWorld 评测成绩

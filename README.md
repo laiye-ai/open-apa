@@ -142,15 +142,143 @@ To test your own tasks:
    ```
    The agent's reasoning logs and step-by-step screenshots will be saved to the specified `output_dir`.
 
+### Using the `openapa` CLI
+
+After `pip install -e .` the package exposes an `openapa` command for running tasks without editing source files.
+
+**1. First-time setup — interactive config wizard**
+
+```bash
+openapa config init                      # writes ~/.openapa/conf.yaml
+```
+
+The wizard walks through every field (main model, grounding model, screenshot, runner defaults) and validates each entry. Press Enter to accept the default in parens; `api_key` input is hidden via `getpass`.
+
+Other config commands:
+
+```bash
+openapa config show                      # print active config (api_key masked)
+openapa config set model.api_key sk-xxx  # update one field, comments preserved
+openapa config unset screenshot.height
+openapa config check                     # ping main + grounding models
+```
+
+Config search order (first hit wins): `-c <path>` → `$OPENAPA_CONFIG` → `~/.openapa/conf.yaml`. CWD-relative `./conf/conf.yaml` is intentionally **not** auto-loaded; pass `-c conf/conf.yaml` if you want a project-local file.
+
+`openapa config set/unset` and the attachment extractors below need a few extra packages:
+
+```bash
+pip install -r requirements-cli.txt      # ruamel.yaml, pypdf, python-docx, openpyxl
+```
+
+**2. Run a single task**
+
+```bash
+# inline
+openapa run "Open Notepad and type Hello"
+
+# from a long text file (multi-line / multilingual ok)
+openapa run -f tasks/long_task.txt
+
+# explicit log directory + step cap
+openapa run "..." -o test_outputs/foo -n 50
+
+# preview without calling the LLM
+openapa run "..." --dry-run
+```
+
+Outputs land in `test_outputs/run_<timestamp>/` by default — `runner.log`, `step_*.png` screenshots, and `llm_call_log.jsonl`. Exit code: `0` = task DONE, `1` = FAIL or hit max-steps, `2` = config/usage error, `3` = runtime error.
+
+**3. Tasks with attachments (PDF/DOCX/XLSX/images)**
+
+Create a YAML manifest:
+
+```yaml
+# tasks/with_attachments.yaml
+name: reimbursement
+instruction: |
+  Submit a reimbursement form on the company portal.
+  Use the attached invoice PDFs and payment screenshots.
+attachments:
+  - path: ./files/invoice_01.pdf            # text-extracted, inlined into instruction
+  - path: ./files/payment_01.jpg            # image, sent multimodally to the plan LMM
+    label: payment screenshot #1
+  - path: ./files/invoice_02.pdf
+  - path: ./files/payment_02.jpg
+max_steps: 100
+```
+
+```bash
+openapa run -m tasks/with_attachments.yaml
+```
+
+Images go to the planning LMM as multimodal content; PDF / DOCX / XLSX / text files are extracted to plain text and inlined into the instruction inside `<<<attachment ...>>> ... <<<end attachment>>>` blocks.
+
+**4. Batch runs**
+
+```yaml
+# tasks/regression.yaml
+tasks:
+  - name: notepad-hello
+    instruction: Open Notepad, type 'Hello', save as test.txt
+    max_steps: 20
+  - name: image-rearrange
+    instruction: Divide tilearray.png on desktop into three vertical sections...
+    max_steps: 20
+```
+
+```bash
+openapa batch tasks/regression.yaml -o test_outputs/regression --continue-on-error
+```
+
+Each subtask gets its own `<output_base>/<name>/` directory; a `batch_summary.json` is written at the root.
+
+**5. Pre-run setup code (`prepare_code`)**
+
+A manifest may include Python snippets that run before the agent starts (e.g. to launch an app). Because they're `exec()`'d, the CLI requires explicit opt-in:
+
+```yaml
+prepare_code:
+  - inline: |
+      import pyautogui, time
+      pyautogui.hotkey('win'); time.sleep(1)
+      pyautogui.write('notepad'); pyautogui.press('enter')
+  - path: ./prepare/extra_setup.py
+```
+
+```bash
+openapa run -m tasks/with_prepare.yaml --allow-prepare
+```
+
+Without `--allow-prepare` the run exits with code 2 and an explanatory message.
+
+**6. Useful flags reference**
+
+| Flag | Where | Purpose |
+| --- | --- | --- |
+| `-c, --config` | run / batch / config | Override config file path |
+| `-o, --log-output-dir` | run | Where logs/screenshots go |
+| `-n, --max-steps` | run | Cap agent iterations |
+| `-f, --task-file` | run | Read task text from file (or `-` for stdin) |
+| `-m, --manifest` | run | Structured YAML/JSON task spec |
+| `-p, --prepare` | run | Extra prepare-code file (repeatable) |
+| `--allow-prepare` | run / batch | Permit `exec()` of prepare code |
+| `--keep-output` | run / batch | Don't wipe the output dir |
+| `--dry-run` | run / batch | Resolve config + attachments, skip LLM |
+| `--only NAMES` | batch | Only run named subtasks (csv) |
+| `--continue-on-error` | batch | Keep going after a failed subtask |
+
 ## Directory Structure
 
 ```text
 open-apa/
 ├── agent_core/             # Core multi-agent framework
 │   ├── agents/             # Agent implementations (Klick, Code, Grounding)
+│   ├── cli/                # `openapa` CLI: argparse entry, commands, task loader, attachments
 │   ├── common/             # Shared utilities and checkers
 │   ├── lmms/               # Language Model API wrappers (OpenAI, Anthropic, Gemini)
-│   └── observer/           # Runtime and logging context
+│   ├── observer/           # Runtime and logging context
+│   └── runner.py           # Library API: run_klick_agent_task end-to-end
 ├── benchmark_test/         # Benchmark integration scripts
 │   └── osworld_setup/      # OSWorld evaluation runners
 ├── conf/                   # Configuration files
@@ -160,7 +288,8 @@ open-apa/
 ├── tools/                  # Auxiliary tools and analyzers
 │   └── osworld_replay/     # Scripts for replaying OSWorld trajectories
 ├── setup.py                # Package installation script
-└── requirements.txt        # Python dependencies
+├── requirements.txt        # Core Python dependencies
+└── requirements-cli.txt    # Optional CLI deps (attachment extractors, ruamel.yaml)
 ```
 
 ## OSWorld Benchmark Performance
