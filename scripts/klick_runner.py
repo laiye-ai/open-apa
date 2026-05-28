@@ -1,220 +1,24 @@
-import time
-import io
-import sys
-import traceback
-import yaml
-import logging
-import os
-import textwrap
+"""Demo runner: hard-coded task list executed against KlickAgent.
 
-# Add project root to sys.path to allow direct execution of this file without ModuleNotFoundError
+The runtime engine logic now lives in `agent_core.runner`; this script is just
+a sample driver. For ad-hoc tasks, prefer the CLI: `openapa run "..."` or
+`openapa batch tasks.yaml`.
+"""
+import os
+import sys
+import textwrap
+import time
+
+# Add project root to sys.path so this file can be executed directly.
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
-from typing import Dict, Any, Callable, List
-
-from agent_core.agents.klick_agent import KlickAgent
 from agent_core.observer.runtime import RuntimeInfo
-from agent_core.agents.klick_executor import ExecuteType
+from agent_core.runner import load_model_config, run_klick_agent_task  # re-exported for back-compat
 
-def load_model_config(config_path: str = "conf/conf.yaml") -> Dict[str, Any]:
-    """
-    Load basic LMM configuration parameters via YAML configuration
-    """
-    with open(config_path, "r", encoding="utf-8") as f:
-        config_data = yaml.safe_load(f) or {}
-        
-    return {
-        'main_lmm_engine_config': config_data.get('model') or {},
-        'grounding_lmm_engine_config': config_data.get('grounding') or {},
-        'screenshot_config': config_data.get('screenshot') or {}
-    }
-
-def run_klick_agent_task(
-    task_instruction: str, 
-    runtime_info: RuntimeInfo,
-    output_dir: str,
-    config_path: str = "conf/conf.yaml",
-    max_steps: int = 30
-) -> List[Dict[str, Any]]:
-    """
-    Full execution control flow encapsulation for KlickAgent
-    
-    Args:
-        task_instruction (str): Specific description of the task to be completed
-        runtime_info (RuntimeInfo): Current system runtime environment information
-        output_dir (str): Directory path for saving run logs and screenshots
-        config_path (str): Path to configuration file, default is agent_core/conf/conf.yaml
-        max_steps (int): Maximum number of iterations to prevent infinite loops
-        
-    Returns:
-        Work history record (List[Dict])
-    """
-    from mss import mss
-    from PIL import Image
-
-    # Ensure output directory exists
-    os.makedirs(output_dir, exist_ok=True)
-    
-    # Initialize Logger for file and console output
-    # Configure root logger to capture output from all submodules
-    file_formatter = logging.Formatter('%(asctime)s - [FILE] - %(name)s - %(levelname)s - [%(filename)s:%(lineno)d] - %(message)s')
-    console_formatter = logging.Formatter('%(asctime)s - [SCREEN] - %(name)s - %(levelname)s - %(message)s')
-    
-    console_handler = logging.StreamHandler(sys.stdout)
-    console_handler.setLevel(logging.INFO)
-    console_handler.setFormatter(console_formatter)
-    
-    log_file_path = os.path.join(output_dir, "runner.log")
-    file_handler = logging.FileHandler(log_file_path, encoding="utf-8")
-    file_handler.setLevel(logging.DEBUG)
-    file_handler.setFormatter(file_formatter)
-
-    root_logger = logging.getLogger()
-    root_logger.setLevel(logging.INFO)
-    
-    # Avoid redundant Handlers
-    if not root_logger.handlers:
-        root_logger.addHandler(console_handler)
-        root_logger.addHandler(file_handler)
-    
-    logger = logging.getLogger("klick_runner")
-    logger.setLevel(logging.DEBUG)
-    
-    # Suppress low-level logs from third-party libraries
-    logging.getLogger("httpcore").setLevel(logging.WARNING)
-    logging.getLogger("httpx").setLevel(logging.WARNING)
-    logging.getLogger("anthropic").setLevel(logging.WARNING)
-    logging.getLogger("PIL").setLevel(logging.WARNING)
-    
-    # Load model configuration
-    model_config = load_model_config(config_path)
-
-    # Get screen size; if null, get native resolution of the first screen
-    screenshot_config = model_config.get('screenshot_config', {})
-    screen_width = screenshot_config.get('width')
-    screen_height = screenshot_config.get('height')
-    
-    if screen_width is None or screen_height is None:
-        with mss() as sct:
-            monitor_1_size = sct.monitors[1]  # Get information for the first screen
-            screen_width = screen_width or monitor_1_size['width']
-            screen_height = screen_height or monitor_1_size['height']
-    logger.info(f"Screen size: {screen_width}x{screen_height}")
-
-    # Organize the two sets of model configurations needed by KlickAgent
-    main_lmm_engine_config = model_config.get('main_lmm_engine_config', {})
-    grounding_config = model_config.get('grounding_lmm_engine_config', {})
-    # Write actual screen dimensions into engine_config, which KlickAgent will later pass to KlickExecutor for GroundingAgent initialization
-    grounding_config['screen_width'] = screen_width
-    grounding_config['screen_height'] = screen_height
-    
-    # Resolve the operating system platform of the current machine (windows/linux/darwin)
-    import platform as sys_platform
-    current_os = sys_platform.system().lower()
-    
-    # Instantiate Agent and inject model configs, runtime info, and platform type
-    agent = KlickAgent(
-        main_lmm_engine_config=main_lmm_engine_config,
-        grounding_lmm_engine_config=grounding_config,
-        runtime_info=runtime_info,
-        platform=current_os
-    )
-    
-    # Capture initial observation (screenshot for step 0, screen 1 only)
-    initial_screenshot_path = os.path.join(output_dir, "step_0.png")
-    with mss() as sct:
-        monitor_1 = sct.monitors[1]
-        sct_img = sct.grab(monitor_1)
-        screenshot = Image.frombytes("RGB", sct_img.size, sct_img.bgra, "raw", "BGRX")
-    screenshot.save(initial_screenshot_path, format="PNG")
-    
-    obs = {
-        'screenshot_path': initial_screenshot_path
-    }
-    
-    # Initialize agent
-    logger.info(f"[*] Initializing KlickAgent for task: {task_instruction}")
-    agent.initialize_agent(
-        task_instruction=task_instruction,
-        obs=obs
-    )
-    
-    
-    step = 0
-    # Main loop: call generate_next_action repeatedly until completion
-    while step < max_steps:
-        logger.info(f"[{'-'*10} Step {step + 1} / {max_steps} {'-'*10}]")
-        
-            
-        try:
-            # Get the next action
-            action_type, action_code, action_info = agent.generate_next_action(obs)
-        except Exception as e:
-            logger.error(f"[!] Error generating action: {e}")
-            traceback.print_exc()
-            break
-            
-        logger.info(f"[*] Action Type: {action_type}")
-        
-        # Handle UI-type operations: execute generated pyautogui code to advance physical system UI
-        if action_type == ExecuteType.UI:
-            logger.info("[*] Executing UI interaction code...")
-            try:
-                exec(action_code, globals(), {})
-            except Exception as e:
-                logger.error(f"[!] Failed to execute UI action: {e}")
-                traceback.print_exc()
-                
-        # Handle ACTION-level system operations
-        elif action_type == ExecuteType.ACTION:
-            safe_code = str(action_code).strip().upper()
-            if "DONE" in safe_code:
-                logger.info("[+] Task marked as DONE by agent!")
-                break
-            elif "FAIL" in safe_code:
-                logger.warning("[-] Task marked as FAIL by agent.")
-                break
-            else:
-                logger.warning(f"[?] Unknown ACTION code: {action_code}")
-        
-        # Ensure response time for physical system UI and operations
-        time.sleep(5)  
-        
-        # Take screenshot for the current step to update the page view (screen 1 only)
-        screenshot_path = os.path.join(output_dir, f"step_{step + 1}.png")
-        with mss() as sct:
-            monitor_1 = sct.monitors[1]
-            sct_img = sct.grab(monitor_1)
-            screenshot = Image.frombytes("RGB", sct_img.size, sct_img.bgra, "raw", "BGRX")
-        screenshot.save(screenshot_path, format="PNG")
-        
-        obs['screenshot_path'] = screenshot_path
-        
-        step += 1
-        
-    if step >= max_steps:
-        logger.warning(f"[-] Reached max steps ({max_steps}) but task did not emit DONE.")
-        
-    total_usage = agent.get_total_usage()
-    logger.info("=" * 50)
-    logger.info("TASK FINISHED - USAGE SUMMARY")
-    for model_name, usage_dict in total_usage.items():
-        logger.info(f"--- Model: {model_name} ---")
-        logger.info(f"  Input tokens:        {usage_dict.get('input_tokens', 0)}")
-        logger.info(f"  Output tokens:       {usage_dict.get('output_tokens', 0)}")
-        logger.info(f"  Cached Input tokens: {usage_dict.get('cached_input_tokens', 0)}")
-        logger.info(f"  Cache Creation:      {usage_dict.get('cache_creation_input_tokens', 0)}")
-        logger.info(f"  Reasoning tokens:    {usage_dict.get('reasoning_tokens', 0)}")
-    logger.info("=" * 50)
-
-    return agent.work_history
 
 if __name__ == "__main__":
-    # Simple test entry point
-    from agent_core.observer.runtime import RuntimeInfo
-
     task_list = [
         {
             'task': "Open Notepad, type 'Hello Klick Agent', and save it to the desktop as 'test.txt'",
@@ -223,7 +27,7 @@ if __name__ == "__main__":
             'prepare_code': [
                 "import pyautogui; import time; pyautogui.hotkey('win'); time.sleep(1); pyautogui.write('notepad'); time.sleep(1); pyautogui.press('enter'); ",
                 textwrap.dedent("""
-                import pyautogui; 
+                import pyautogui;
                 try:
                     import pyperclip
                 except ImportError:
@@ -248,7 +52,7 @@ if __name__ == "__main__":
             'prepare_code': [
                 "import pyautogui; import time; pyautogui.hotkey('win'); time.sleep(1); pyautogui.write('notepad'); time.sleep(1); pyautogui.press('enter'); ",
                 textwrap.dedent("""
-                import pyautogui; 
+                import pyautogui;
                 try:
                     import pyperclip
                 except ImportError:
@@ -258,14 +62,28 @@ if __name__ == "__main__":
 
                 pyautogui.click(x=720, y=810); import time; time.sleep(0.1); pyperclip.copy('Hello Klick Agent, this is a test. Just a test.'); import time; time.sleep(0.5); pyautogui.hotkey('ctrl', 'v'); import time; time.sleep(1);
                 """),
-                # "import pyautogui; pyautogui.moveTo(408, 353); pyautogui.dragTo(555, 486, duration=1., button='left'); pyautogui.mouseUp();",
             ]
         },
+        {
+            'task': "请在易快报上帮我提交一份报销单。易快报的地址是：https://wx2.ekuaibao.com/web/thirdparty.html?lang=zh-CN&open_in_browser=true&accessToken=geXdJLICXxqPmWd13IICr0&ekbCorpId=8uoInFL1u4frPM&pageType=home&overdueTokenRedirect=https%3A%2F%2Fwww.ekuaibao.com&noPathCache=true#/bills。报销类别为“财务报销”下的“其他费用报销单”，公司主体选择“来也科技（北京）有限公司”，标题设置为“OpenAPA-2605141427”，描述为“OpenRouter充值”，收款信息保持默认。请使用 C:\\Users\\Moss\\Desktop\\openrouter账单 目录下的6个文件添加费用明细：同名的PDF（海外发票）和JPG（实际支付截图）为一组。每组分别添加一条电子发票明细，要求币种与PDF发票保持一致，但报销金额和日期必须提取自对应的JPG截图信息。",
+            'max_steps': 400,
+            'output_dir': os.path.join(os.getcwd(), "test_outputs/task-11/"),
+        },
+        {
+            'task': '''Please open the Dalian Commodity Exchange website at http://www.dce.com.cn/ and, from its 数据中心 (Data Center), export the **single-day quote text data (日行情)** for the **2026-05-07** trading day for each of these five futures — 玉米淀粉, 生猪, 焦炭, 聚氯乙烯, 液化石油气 — saving each export as a separate text file to my d:\\dec-datas directory (one file per commodity).
+
+Each saved file should be the **raw text export the exchange returns** —
+a UTF-8, tab-separated table that includes the column header row and
+**every listed contract month for that commodity** (not just the
+front-month). Don't reformat the values into prose; keep the cells as
+they appear on the exchange (e.g. thousand-separator commas preserved).''',
+            'max_steps': 200,
+            'output_dir': os.path.join(os.getcwd(), "test_outputs/task-12/"),
+        }
     ]
 
-    test_idx = 0
-    
-    # Assume a test task and runtime environment
+    test_idx = -1
+
     test_task = task_list[test_idx]['task']
     test_output_dir = task_list[test_idx]['output_dir']
     test_max_steps = task_list[test_idx].get('max_steps', 10)
@@ -276,19 +94,17 @@ if __name__ == "__main__":
             exec(code, globals(), {})
             time.sleep(2)
 
-    # Delete the log directory if it already exists
     if os.path.exists(test_output_dir):
         import shutil
         shutil.rmtree(test_output_dir)
-    
+
     test_runtime = RuntimeInfo(log_dir=test_output_dir)
-    
-    # Alternatively, specify an absolute config_path; defaults to agent_core/conf/conf.yaml
+
     history = run_klick_agent_task(
         task_instruction=test_task,
         runtime_info=test_runtime,
         output_dir=test_output_dir,
-        max_steps=test_max_steps
+        max_steps=test_max_steps,
     )
-    
+
     print("\n[+] Task execution completed. Total steps:", len(history))
